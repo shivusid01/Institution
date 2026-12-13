@@ -95,6 +95,10 @@ const cabinBookingSchema = new mongoose.Schema(
       default: null,
       index: true
     },
+    studentDismissed: {
+      type: Boolean,
+      default: false
+    },
     trackingToken: {
       type: String,
       default: null,

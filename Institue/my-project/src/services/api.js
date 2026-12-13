@@ -459,6 +459,7 @@ export const cabinAPI = {
 
   // Student-only endpoints
   getStudentBookings: () => api.get('/cabins/student/my-bookings'),
+  dismissStudentBooking: (bookingId) => api.patch(`/cabins/student/my-bookings/${bookingId}/dismiss`),
   getStudentNotifications: (params) => api.get('/cabins/student/notifications', { params }),
   markStudentNotificationRead: (id) => api.patch(`/cabins/student/notifications/${id}/read`),
   markAllStudentNotificationsRead: () => api.patch('/cabins/student/notifications/read-all'),

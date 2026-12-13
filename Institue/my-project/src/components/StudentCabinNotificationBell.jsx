@@ -1,6 +1,7 @@
 // src/components/StudentCabinNotificationBell.jsx
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { cabinAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { HOLDS_UPDATED_EVENT } from '../utils/cabinHoldStorage';
@@ -72,6 +73,7 @@ const getEventMeta = (eventType) => {
 const StudentCabinNotificationBell = () => {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const containerRef = useRef(null);
   const seenNotifIdsRef = useRef(new Set());
   const initializedRef = useRef(false);
@@ -363,158 +365,172 @@ const StudentCabinNotificationBell = () => {
       </div>
 
       {/* Live Floating Toast Alert when Admin confirms/updates booking without page refresh */}
-      {liveToast && (
-        <div
-          className="fixed bottom-5 right-5 z-50 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border-2 border-emerald-400 overflow-hidden"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="bg-gradient-to-r from-emerald-600 to-emerald-800 px-4 py-2.5 text-white flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider">
-              Library Cabin Update
-            </span>
-            <button
-              type="button"
-              onClick={() => setLiveToast(null)}
-              className="text-white/80 hover:text-white text-xs font-bold"
-              aria-label="Dismiss notification"
-            >
-              ✕
-            </button>
-          </div>
-          <div className="p-4 space-y-2.5">
-            <h4 className="font-bold text-gray-900 text-sm">{liveToast.title}</h4>
-            <p className="text-xs text-gray-600 leading-relaxed">{liveToast.message}</p>
-            <div className="flex items-center justify-end gap-2 pt-1">
+      {liveToast &&
+        createPortal(
+          <div
+            className="fixed bottom-5 right-5 z-[60] w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border-2 border-emerald-400 overflow-hidden"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="bg-gradient-to-r from-emerald-600 to-emerald-800 px-4 py-2.5 text-white flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                Library Cabin Update
+              </span>
               <button
                 type="button"
                 onClick={() => setLiveToast(null)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100"
-              >
-                Dismiss
-              </button>
-              <button
-                type="button"
-                onClick={() => handleItemClick(liveToast)}
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-              >
-                View Seat Pass
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Professional Seat Confirmation / Status Pass Modal */}
-      {selectedPass && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div
-              className={`px-6 py-5 text-white flex items-center justify-between ${
-                selectedPass.eventType === 'confirmed' || selectedPass.eventType === 'booked'
-                  ? 'bg-gradient-to-r from-emerald-600 to-emerald-800'
-                  : selectedPass.eventType === 'expired' ||
-                    selectedPass.eventType === 'cancelled' ||
-                    selectedPass.eventType === 'released'
-                  ? 'bg-gradient-to-r from-red-600 to-red-800'
-                  : 'bg-gradient-to-r from-[#0b4d82] to-blue-900'
-              }`}
-            >
-              <div>
-                <p className="text-xs uppercase tracking-wider text-white/80 font-semibold">
-                  Sharma Library – Seat Pass
-                </p>
-                <h3 className="text-xl font-bold mt-0.5">{selectedPass.title}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPass(null)}
-                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white"
+                className="text-white/80 hover:text-white text-xs font-bold"
+                aria-label="Dismiss notification"
               >
                 ✕
               </button>
             </div>
-
-            <div className="p-6 space-y-4 text-sm">
-              <p className="text-gray-700 leading-relaxed">{selectedPass.message}</p>
-
-              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2">
-                {selectedPass.details?.cabinNumber && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Cabin Number:</span>
-                    <span className="font-bold text-gray-900">
-                      {selectedPass.details.cabinNumber}
-                    </span>
-                  </div>
-                )}
-                {selectedPass.details?.planLabel && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Monthly Plan:</span>
-                    <span className="font-semibold text-gray-900">
-                      {selectedPass.details.planLabel} (₹{selectedPass.details.monthlyFee}/mo)
-                    </span>
-                  </div>
-                )}
-                {selectedPass.details?.joiningDate && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Joining Date:</span>
-                    <span className="font-medium text-gray-900">
-                      {formatDateOnly(selectedPass.details.joiningDate)}
-                    </span>
-                  </div>
-                )}
-                {selectedPass.details?.confirmedAt && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Confirmed On:</span>
-                    <span className="font-medium text-emerald-700">
-                      {formatDateOnly(selectedPass.details.confirmedAt)}
-                    </span>
-                  </div>
-                )}
-                {selectedPass.details?.nextRenewalDate &&
-                  (selectedPass.eventType === 'confirmed' ||
-                    selectedPass.eventType === 'booked' ||
-                    selectedPass.eventType === 'renewed') && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Next Renewal Date:</span>
-                      <span className="font-bold text-blue-900">
-                        {formatDateOnly(selectedPass.details.nextRenewalDate)}
-                      </span>
-                    </div>
-                  )}
-              </div>
-
-              <div className="text-xs text-gray-500 bg-blue-50/70 border border-blue-100 rounded-lg p-3">
-                <strong>Library Address:</strong> 1st Floor, Above Sharma Institute, Ramanagar, Ramgarh.
-              </div>
-
-              <div className="flex justify-end gap-2 pt-1">
+            <div className="p-4 space-y-2.5">
+              <h4 className="font-bold text-gray-900 text-sm">{liveToast.title}</h4>
+              <p className="text-xs text-gray-600 leading-relaxed">{liveToast.message}</p>
+              <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedPass(null);
-                    navigate('/library-cabins');
-                  }}
-                  className="px-4 py-2 rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 font-semibold text-sm"
+                  onClick={() => setLiveToast(null)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100"
                 >
-                  View Library Cabins
+                  Dismiss
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedPass(null)}
-                  className="px-5 py-2 rounded-lg bg-gray-900 hover:bg-gray-800 text-white font-medium text-sm"
+                  onClick={() => handleItemClick(liveToast)}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                 >
-                  Close
+                  View Seat Pass
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
+
+      {/* Professional Seat Confirmation / Status Pass Modal */}
+      {selectedPass &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+              <div
+                className={`px-6 py-5 text-white flex items-center justify-between ${
+                  selectedPass.eventType === 'confirmed' || selectedPass.eventType === 'booked'
+                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-800'
+                    : selectedPass.eventType === 'expired' ||
+                      selectedPass.eventType === 'cancelled' ||
+                      selectedPass.eventType === 'released'
+                    ? 'bg-gradient-to-r from-red-600 to-red-800'
+                    : 'bg-gradient-to-r from-[#0b4d82] to-blue-900'
+                }`}
+              >
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-white/80 font-semibold">
+                    Sharma Library – Seat Pass
+                  </p>
+                  <h3 className="text-xl font-bold mt-0.5">{selectedPass.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPass(null)}
+                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4 text-sm">
+                <p className="text-gray-700 leading-relaxed">{selectedPass.message}</p>
+
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2">
+                  {selectedPass.details?.cabinNumber && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Cabin Number:</span>
+                      <span className="font-bold text-gray-900">
+                        {selectedPass.details.cabinNumber}
+                      </span>
+                    </div>
+                  )}
+                  {selectedPass.details?.planLabel && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Monthly Plan:</span>
+                      <span className="font-semibold text-gray-900">
+                        {selectedPass.details.planLabel} (₹{selectedPass.details.monthlyFee}/mo)
+                      </span>
+                    </div>
+                  )}
+                  {selectedPass.details?.joiningDate && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Joining Date:</span>
+                      <span className="font-medium text-gray-900">
+                        {formatDateOnly(selectedPass.details.joiningDate)}
+                      </span>
+                    </div>
+                  )}
+                  {selectedPass.details?.confirmedAt && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Confirmed On:</span>
+                      <span className="font-medium text-emerald-700">
+                        {formatDateOnly(selectedPass.details.confirmedAt)}
+                      </span>
+                    </div>
+                  )}
+                  {selectedPass.details?.nextRenewalDate &&
+                    (selectedPass.eventType === 'confirmed' ||
+                      selectedPass.eventType === 'booked' ||
+                      selectedPass.eventType === 'renewed') && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Next Renewal Date:</span>
+                        <span className="font-bold text-blue-900">
+                          {formatDateOnly(selectedPass.details.nextRenewalDate)}
+                        </span>
+                      </div>
+                    )}
+                </div>
+
+                <div className="text-xs text-gray-500 bg-blue-50/70 border border-blue-100 rounded-lg p-3">
+                  <strong>Library Address:</strong> 1st Floor, Above Sharma Institute, Ramanagar, Ramgarh.
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPass(null);
+                      if (location.pathname !== '/library-cabins') {
+                        navigate('/library-cabins');
+                      }
+                      setTimeout(() => {
+                        const el = document.getElementById('cabin-availability');
+                        if (el) {
+                          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        } else {
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }, 120);
+                    }}
+                    className="px-4 py-2 rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50 font-semibold text-sm"
+                  >
+                    View Library Cabins
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPass(null)}
+                    className="px-5 py-2 rounded-lg bg-gray-900 hover:bg-gray-800 text-white font-medium text-sm"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 };

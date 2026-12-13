@@ -804,6 +804,7 @@ const updateCabinStatus = async (req, res, next) => {
       booking.status = 'booked';
       booking.confirmedAt = now;
       booking.nextRenewalDate = renewalDate;
+      booking.studentDismissed = false;
       booking.updatedBy = req.user?._id || null;
       await booking.save();
 
@@ -855,6 +856,7 @@ const updateCabinStatus = async (req, res, next) => {
         if (booking) {
           booking.status = prevStatus === 'on_hold' ? 'cancelled' : 'released';
           booking.releasedAt = now;
+          booking.studentDismissed = false;
           booking.updatedBy = req.user?._id || null;
           await booking.save();
         }
@@ -1244,6 +1246,7 @@ const renewBooking = async (req, res, next) => {
     booking.planHours = plan.hours;
     booking.monthlyFee = plan.monthlyFee;
     booking.nextRenewalDate = newRenewalDate;
+    booking.studentDismissed = false;
     booking.updatedBy = req.user?._id || null;
     await booking.save();
 
@@ -1464,7 +1467,10 @@ const getStudentMyBookings = async (req, res, next) => {
       orConditions.push({ mobileNumber: String(req.user.phone).trim() });
     }
 
-    const bookings = await CabinBooking.find({ $or: orConditions })
+    const bookings = await CabinBooking.find({
+      $or: orConditions,
+      studentDismissed: { $ne: true }
+    })
       .sort({ createdAt: -1 })
       .limit(10)
       .select(
@@ -1475,6 +1481,40 @@ const getStudentMyBookings = async (req, res, next) => {
     res.status(200).json({
       success: true,
       bookings
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Dismiss a cabin status banner permanently for the logged-in student
+// @route   PATCH /api/cabins/student/my-bookings/:bookingId/dismiss
+// @access  Private/Student
+const dismissStudentBooking = async (req, res, next) => {
+  try {
+    const { bookingId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
+
+    const orConditions = [{ studentUserId: req.user._id }];
+    if (req.user.phone) {
+      orConditions.push({ mobileNumber: String(req.user.phone).trim() });
+    }
+
+    const updated = await CabinBooking.findOneAndUpdate(
+      { _id: bookingId, $or: orConditions },
+      { $set: { studentDismissed: true } },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Booking record not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Status banner dismissed'
     });
   } catch (error) {
     next(error);
@@ -1562,6 +1602,7 @@ module.exports = {
   requestCabinHold,
   checkTrackedHolds,
   getStudentMyBookings,
+  dismissStudentBooking,
   getStudentNotifications,
   markStudentNotificationRead,
   markAllStudentNotificationsRead,

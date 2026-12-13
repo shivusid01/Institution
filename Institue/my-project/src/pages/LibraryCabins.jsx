@@ -506,9 +506,14 @@ const LibraryCabins = () => {
 
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setDismissedIds((prev) => [...prev, String(hold.bookingId)]);
                         dismissTrackedHold(hold.bookingId);
+                        try {
+                          await cabinAPI.dismissStudentBooking(hold.bookingId);
+                        } catch {
+                          // ignore transient error
+                        }
                       }}
                       className="self-end sm:self-center px-3 py-1.5 rounded-lg bg-white/80 hover:bg-white text-xs font-semibold text-gray-700 border border-gray-200"
                     >
@@ -620,7 +625,10 @@ const LibraryCabins = () => {
         </section>
 
         {/* C & E. Cabin Availability Grid with Shift Filter */}
-        <section className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 sm:p-8">
+        <section
+          id="cabin-availability"
+          className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 sm:p-8 scroll-mt-24"
+        >
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
             <div>
               <h2 className="text-2xl font-bold text-gray-900">Cabin Availability</h2>
