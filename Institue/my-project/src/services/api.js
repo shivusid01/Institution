@@ -465,7 +465,10 @@ export const cabinAPI = {
   updateCabinStatus: (cabinId, data) => api.patch(`/cabins/admin/cabins/${cabinId}/status`, data),
   updateBookingDetails: (bookingId, data) => api.put(`/cabins/admin/bookings/${bookingId}`, data),
   renewBooking: (bookingId, data) => api.post(`/cabins/admin/bookings/${bookingId}/renew`, data),
-  getActivityLogs: (params) => api.get('/cabins/admin/logs', { params })
+  getActivityLogs: (params) => api.get('/cabins/admin/logs', { params }),
+  getAdminNotifications: (params) => api.get('/cabins/admin/notifications', { params }),
+  markNotificationRead: (id) => api.patch(`/cabins/admin/notifications/${id}/read`),
+  markAllNotificationsRead: () => api.patch('/cabins/admin/notifications/read-all')
 };
 
 export default api;

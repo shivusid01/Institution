@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { renderGroupedClassOptions } from '../constants/classData'
+import AdminCabinNotificationBell from './AdminCabinNotificationBell'
 
 import logo from '../assets/logo.jpg'
 
@@ -132,6 +133,7 @@ const Navbar = () => {
             <div className="hidden md:flex items-center space-x-4">
               {isAuthenticated && user ? (
                 <div className="flex items-center space-x-4">
+                  {user.role === 'admin' && <AdminCabinNotificationBell />}
                   <a 
                     href={user.role === 'student' ? '/student/profile' : '#'} 
                     className={`flex items-center space-x-3 transition-opacity ${user.role === 'student' ? 'hover:opacity-80 cursor-pointer' : 'cursor-default'}`}
@@ -171,21 +173,24 @@ const Navbar = () => {
               )}
             </div>
 
-            {/* Mobile menu toggle */}
-            <button 
-              onClick={toggleMobileMenu}
-              className="md:hidden text-gray-700 focus:outline-none p-2 rounded-lg hover:bg-gray-100"
-            >
-              {isMobileMenuOpen ? (
-                <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              ) : (
-                <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              )}
-            </button>
+            {/* Mobile menu toggle + Admin Bell */}
+            <div className="md:hidden flex items-center space-x-2">
+              {isAuthenticated && user?.role === 'admin' && <AdminCabinNotificationBell />}
+              <button 
+                onClick={toggleMobileMenu}
+                className="text-gray-700 focus:outline-none p-2 rounded-lg hover:bg-gray-100"
+              >
+                {isMobileMenuOpen ? (
+                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                ) : (
+                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 

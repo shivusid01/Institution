@@ -13,7 +13,10 @@ const {
   updateCabinStatus,
   updateBookingDetails,
   renewBooking,
-  getActivityLogs
+  getActivityLogs,
+  getAdminNotifications,
+  markCabinNotificationRead,
+  markAllCabinNotificationsRead
 } = require('../controllers/cabinController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
@@ -37,6 +40,9 @@ router.use('/admin', protect, authorize('admin'));
 
 router.get('/admin/dashboard', getAdminDashboard);
 router.get('/admin/logs', getActivityLogs);
+router.get('/admin/notifications', getAdminNotifications);
+router.patch('/admin/notifications/read-all', markAllCabinNotificationsRead);
+router.patch('/admin/notifications/:id/read', markCabinNotificationRead);
 router.get('/admin/bookings/:bookingId', getBookingById);
 router.post('/admin/cabins', createCabins);
 router.patch('/admin/cabins/:id', updateCabinMeta);

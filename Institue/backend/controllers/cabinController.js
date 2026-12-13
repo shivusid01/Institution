@@ -4,6 +4,8 @@ const LibraryCabin = require('../models/LibraryCabin');
 const CabinBooking = require('../models/CabinBooking');
 const CabinRenewal = require('../models/CabinRenewal');
 const CabinActivityLog = require('../models/CabinActivityLog');
+const User = require('../models/User');
+const Notification = require('../models/Notification');
 const {
   CABIN_PLANS,
   CABIN_PLAN_MAP,
@@ -259,6 +261,33 @@ const requestCabinHold = async (req, res, next) => {
       performedByName: 'Student (Public)',
       timestamp: now
     });
+
+    // Notify all admin users about the new cabin hold request
+    try {
+      const admins = await User.find({ role: 'admin' }).select('_id').lean();
+      if (admins.length > 0) {
+        await Notification.insertMany(
+          admins.map((admin) => ({
+            userId: admin._id,
+            title: `New Cabin Hold: ${lockedCabin.cabinNumber}`,
+            message: `${data.studentName} (${data.mobileNumber}) requested a 24h hold for ${data.plan.label} (₹${data.plan.monthlyFee}/mo).`,
+            type: 'cabin_hold',
+            data: {
+              cabinId: lockedCabin._id,
+              cabinNumber: lockedCabin.cabinNumber,
+              bookingId,
+              studentName: data.studentName,
+              mobileNumber: data.mobileNumber,
+              planLabel: data.plan.label,
+              monthlyFee: data.plan.monthlyFee,
+              holdExpiresAt
+            }
+          }))
+        );
+      }
+    } catch (notifyErr) {
+      console.error('⚠️ Failed to create admin cabin hold notification:', notifyErr.message);
+    }
 
     res.status(201).json({
       success: true,
@@ -1212,6 +1241,82 @@ const getActivityLogs = async (req, res, next) => {
   }
 };
 
+// @desc    Get cabin hold notifications for the logged-in admin
+// @route   GET /api/cabins/admin/notifications
+// @access  Private/Admin
+const getAdminNotifications = async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+    const [notifications, unreadCount] = await Promise.all([
+      Notification.find({ userId: req.user._id, type: 'cabin_hold' })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments({
+        userId: req.user._id,
+        type: 'cabin_hold',
+        read: false
+      })
+    ]);
+
+    res.status(200).json({
+      success: true,
+      unreadCount,
+      notifications
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Mark a cabin notification as read
+// @route   PATCH /api/cabins/admin/notifications/:id/read
+// @access  Private/Admin
+const markCabinNotificationRead = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid notification ID' });
+    }
+
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, userId: req.user._id },
+      { $set: { read: true, readAt: new Date() } },
+      { new: true }
+    );
+
+    if (!notification) {
+      return res.status(404).json({ success: false, message: 'Notification not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      notification
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Mark all cabin notifications as read for the logged-in admin
+// @route   PATCH /api/cabins/admin/notifications/read-all
+// @access  Private/Admin
+const markAllCabinNotificationsRead = async (req, res, next) => {
+  try {
+    await Notification.updateMany(
+      { userId: req.user._id, type: 'cabin_hold', read: false },
+      { $set: { read: true, readAt: new Date() } }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'All notifications marked as read'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getPublicCabins,
   requestCabinHold,
@@ -1223,5 +1328,8 @@ module.exports = {
   updateCabinStatus,
   updateBookingDetails,
   renewBooking,
-  getActivityLogs
+  getActivityLogs,
+  getAdminNotifications,
+  markCabinNotificationRead,
+  markAllCabinNotificationsRead
 };
