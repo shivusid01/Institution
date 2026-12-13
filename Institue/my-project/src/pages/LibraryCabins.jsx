@@ -22,11 +22,11 @@ const DEFAULT_PLANS = [
 const SHIFTS = ['All', 'Morning', 'Day', 'Evening', 'Full Shift'];
 
 const CONTACT_INFO = {
-  name: 'Sharma Institute – Library',
+  name: 'Sharma Library',
   address: '1st Floor, Above Sharma Institute, Ramanagar, Ramgarh.',
-  phones: ['8226871265', '9934522519', '8092527281'],
+  phones: ['8226871265', '8092527281'],
   mapsUrl:
-    'https://www.google.com/maps/place/SHARMA+INSTITUTE/@23.677597,85.5103761,17z/data=!3m1!4b1!4m6!3m5!1s0x39f4f35dad3554bf:0x59bfae1bf6b7d040!8m2!3d23.677597!4d85.512951!16s%2Fg%2F11f53h7_lc'
+    'https://www.google.com/maps/search/?api=1&query=MGH7%2B25P+Sharma+Library%2C+CN+College+Road%2C+Marar%2C+Jharkhand+829117'
 };
 
 const getTodayDateString = () => {
@@ -829,7 +829,7 @@ const LibraryCabins = () => {
                         <a
                           href={buildWhatsAppLink(
                             phone,
-                            'Hello Sharma Institute Library Admin, I would like to inquire about Library Cabins.'
+                            'Hello Sharma Library Admin, I would like to inquire about Library Cabins.'
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1089,7 +1089,7 @@ const LibraryCabins = () => {
                   <p className="text-sm font-bold text-gray-900 mb-2.5">Call Now:</p>
                   <div className="space-y-2.5">
                     {CONTACT_INFO.phones.map((phone) => {
-                      const waMessage = `Hello Sharma Institute Library Admin, I have submitted a 24-hour hold request for Cabin ${confirmation.cabinNumber}.\nName: ${confirmation.studentName}\nMobile: ${confirmation.mobileNumber}\nPlan: ${confirmation.planLabel} (₹${confirmation.monthlyFee}/month)\nJoining Date: ${formatDateOnly(confirmation.joiningDate)}\nPlease confirm my seat.`;
+                      const waMessage = `Hello Sharma Library Admin, I have submitted a 24-hour hold request for Cabin ${confirmation.cabinNumber}.\nName: ${confirmation.studentName}\nMobile: ${confirmation.mobileNumber}\nPlan: ${confirmation.planLabel} (₹${confirmation.monthlyFee}/month)\nJoining Date: ${formatDateOnly(confirmation.joiningDate)}\nPlease confirm my seat.`;
                       return (
                         <div
                           key={phone}

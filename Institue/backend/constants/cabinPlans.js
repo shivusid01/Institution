@@ -21,11 +21,11 @@ const HOLD_DURATION_MS = HOLD_DURATION_HOURS * 60 * 60 * 1000;
 const RENEWAL_DUE_SOON_DAYS = 5;
 
 const LIBRARY_CONTACT = {
-  name: 'Sharma Institute – Library',
+  name: 'Sharma Library',
   address: '1st Floor, Above Sharma Institute, Ramanagar, Ramgarh.',
-  phones: ['8226871265', '9934522519', '8092527281'],
+  phones: ['8226871265', '8092527281'],
   mapsUrl:
-    'https://www.google.com/maps/place/SHARMA+INSTITUTE/@23.677597,85.5103761,17z/data=!3m1!4b1!4m6!3m5!1s0x39f4f35dad3554bf:0x59bfae1bf6b7d040!8m2!3d23.677597!4d85.512951!16s%2Fg%2F11f53h7_lc'
+    'https://www.google.com/maps/search/?api=1&query=MGH7%2B25P+Sharma+Library%2C+CN+College+Road%2C+Marar%2C+Jharkhand+829117'
 };
 
 const normalizeCabinLabel = (label) => {
