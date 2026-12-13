@@ -92,6 +92,12 @@ const StudentCabinNotificationBell = () => {
   const [selectedPass, setSelectedPass] = useState(null);
 
   const refreshData = useCallback(async () => {
+    if (!isLoggedStudent) {
+      setServerNotifications([]);
+      setTrackedHolds([]);
+      return;
+    }
+
     try {
       const localHolds = getTrackedHolds();
       if (localHolds.length > 0) {
@@ -107,13 +113,9 @@ const StudentCabinNotificationBell = () => {
         setTrackedHolds([]);
       }
 
-      if (isLoggedStudent) {
-        const stuRes = await cabinAPI.getStudentNotifications({ limit: 15 });
-        if (stuRes.data?.success) {
-          setServerNotifications(stuRes.data.notifications || []);
-        }
-      } else {
-        setServerNotifications([]);
+      const stuRes = await cabinAPI.getStudentNotifications({ limit: 15 });
+      if (stuRes.data?.success) {
+        setServerNotifications(stuRes.data.notifications || []);
       }
     } catch {
       // Fail silently in navbar polling
@@ -215,8 +217,8 @@ const StudentCabinNotificationBell = () => {
     [items]
   );
 
-  // Only render bell if user is logged in as student OR has tracked holds on this browser
-  if (user?.role === 'admin' || (!isLoggedStudent && items.length === 0)) {
+  // Only render bell when logged in as a student (never show when logged out or admin)
+  if (!isLoggedStudent) {
     return null;
   }
 

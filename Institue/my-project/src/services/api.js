@@ -458,6 +458,7 @@ export const cabinAPI = {
   checkTrackedHolds: (holds) => api.post('/cabins/my-status', { holds }),
 
   // Student-only endpoints
+  getStudentBookings: () => api.get('/cabins/student/my-bookings'),
   getStudentNotifications: (params) => api.get('/cabins/student/notifications', { params }),
   markStudentNotificationRead: (id) => api.patch(`/cabins/student/notifications/${id}/read`),
   markAllStudentNotificationsRead: () => api.patch('/cabins/student/notifications/read-all'),

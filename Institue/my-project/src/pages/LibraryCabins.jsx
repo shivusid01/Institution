@@ -1,6 +1,7 @@
 // src/pages/LibraryCabins.jsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { cabinAPI } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import {
   getTrackedHolds,
   saveTrackedHold,
@@ -70,6 +71,9 @@ const buildWhatsAppLink = (phone, message) => {
 };
 
 const LibraryCabins = () => {
+  const { user, isAuthenticated } = useAuth();
+  const isLoggedStudent = isAuthenticated && user?.role === 'student';
+
   const [cabins, setCabins] = useState([]);
   const [summary, setSummary] = useState({
     totalCabins: 0,
@@ -96,25 +100,46 @@ const LibraryCabins = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
-  const [trackedHolds, setTrackedHolds] = useState(() => getTrackedHolds());
+  const [trackedHolds, setTrackedHolds] = useState([]);
+  const [dismissedIds, setDismissedIds] = useState([]);
 
   const refreshTrackedHolds = useCallback(async () => {
-    const localHolds = getTrackedHolds();
-    if (localHolds.length === 0) {
+    if (!isLoggedStudent) {
       setTrackedHolds([]);
       return;
     }
+
     try {
-      const res = await cabinAPI.checkTrackedHolds(
-        localHolds.map((h) => ({ bookingId: h.bookingId, trackingToken: h.trackingToken }))
-      );
-      if (res.data?.success) {
-        setTrackedHolds(syncTrackedHoldStatuses(res.data.bookings || []));
+      const [stuRes, localHolds] = await Promise.all([
+        cabinAPI.getStudentBookings(),
+        Promise.resolve(getTrackedHolds())
+      ]);
+
+      const serverList = stuRes.data?.success ? stuRes.data.bookings || [] : [];
+      let syncedLocal = [];
+
+      if (localHolds.length > 0) {
+        const res = await cabinAPI.checkTrackedHolds(
+          localHolds.map((h) => ({ bookingId: h.bookingId, trackingToken: h.trackingToken }))
+        );
+        syncedLocal = res.data?.success ? syncTrackedHoldStatuses(res.data.bookings || []) : localHolds;
       }
+
+      const byId = new Map();
+      for (const b of serverList) {
+        byId.set(String(b._id), { ...b, bookingId: b._id });
+      }
+      for (const l of syncedLocal) {
+        if (!byId.has(String(l.bookingId))) {
+          byId.set(String(l.bookingId), l);
+        }
+      }
+
+      setTrackedHolds(Array.from(byId.values()));
     } catch {
-      setTrackedHolds(localHolds);
+      setTrackedHolds([]);
     }
-  }, []);
+  }, [isLoggedStudent]);
 
   const fetchCabins = useCallback(async (isSilent = false) => {
     try {
@@ -156,7 +181,7 @@ const LibraryCabins = () => {
       fetchCabins(true);
       refreshTrackedHolds();
     }, 15000);
-    const onHoldsChange = () => setTrackedHolds(getTrackedHolds());
+    const onHoldsChange = () => refreshTrackedHolds();
     window.addEventListener(HOLDS_UPDATED_EVENT, onHoldsChange);
     return () => {
       clearInterval(interval);
@@ -263,18 +288,20 @@ const LibraryCabins = () => {
 
       if (response.data?.success) {
         const conf = response.data.holdConfirmation;
-        saveTrackedHold({
-          bookingId: conf.bookingId,
-          trackingToken: conf.trackingToken,
-          cabinNumber: conf.cabinNumber,
-          studentName: formData.studentName.trim(),
-          planLabel: conf.planLabel,
-          monthlyFee: conf.monthlyFee,
-          joiningDate: conf.joiningDate,
-          holdExpiresAt: conf.holdExpiresAt,
-          status: 'on_hold',
-          lastSeenStatus: 'on_hold'
-        });
+        if (isLoggedStudent) {
+          saveTrackedHold({
+            bookingId: conf.bookingId,
+            trackingToken: conf.trackingToken,
+            cabinNumber: conf.cabinNumber,
+            studentName: formData.studentName.trim(),
+            planLabel: conf.planLabel,
+            monthlyFee: conf.monthlyFee,
+            joiningDate: conf.joiningDate,
+            holdExpiresAt: conf.holdExpiresAt,
+            status: 'on_hold',
+            lastSeenStatus: 'on_hold'
+          });
+        }
         setConfirmation({
           ...conf,
           studentName: formData.studentName.trim(),
@@ -402,11 +429,12 @@ const LibraryCabins = () => {
           </div>
         </section>
 
-        {/* Live Status Banner for Student's Submitted Cabin Requests */}
-        {trackedHolds.filter((h) => !h.dismissed).length > 0 && (
+        {/* Live Status Banner ONLY for logged-in Student's Cabin Requests */}
+        {isLoggedStudent &&
+          trackedHolds.filter((h) => !h.dismissed && !dismissedIds.includes(String(h.bookingId))).length > 0 && (
           <section aria-label="Your Cabin Booking Status" className="space-y-3">
             {trackedHolds
-              .filter((h) => !h.dismissed)
+              .filter((h) => !h.dismissed && !dismissedIds.includes(String(h.bookingId)))
               .map((hold) => {
                 const st = hold.status || hold.lastSeenStatus || 'on_hold';
                 const isBooked = st === 'booked';
@@ -491,7 +519,10 @@ const LibraryCabins = () => {
 
                     <button
                       type="button"
-                      onClick={() => dismissTrackedHold(hold.bookingId)}
+                      onClick={() => {
+                        setDismissedIds((prev) => [...prev, String(hold.bookingId)]);
+                        dismissTrackedHold(hold.bookingId);
+                      }}
                       className="self-end sm:self-center px-3 py-1.5 rounded-lg bg-white/80 hover:bg-white text-xs font-semibold text-gray-700 border border-gray-200"
                     >
                       Dismiss

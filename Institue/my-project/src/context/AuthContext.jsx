@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { authAPI } from "../services/api";
+import { clearTrackedHolds } from "../utils/cabinHoldStorage";
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -37,6 +38,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
         localStorage.removeItem("lastActivity");
+        clearTrackedHolds();
         setUser(null);
       } else {
         try {
@@ -266,6 +268,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("lastActivity");
+    clearTrackedHolds();
     setUser(null);
   };
 

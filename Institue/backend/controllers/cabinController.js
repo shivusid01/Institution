@@ -1452,6 +1452,35 @@ const checkTrackedHolds = async (req, res, next) => {
   }
 };
 
+// @desc    Get active/recent cabin bookings for logged-in student
+// @route   GET /api/cabins/student/my-bookings
+// @access  Private/Student
+const getStudentMyBookings = async (req, res, next) => {
+  try {
+    await expireOverdueHolds();
+
+    const orConditions = [{ studentUserId: req.user._id }];
+    if (req.user.phone) {
+      orConditions.push({ mobileNumber: String(req.user.phone).trim() });
+    }
+
+    const bookings = await CabinBooking.find({ $or: orConditions })
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .select(
+        '_id cabinId cabinNumber studentName planLabel monthlyFee preferredShift joiningDate holdCreatedAt holdExpiresAt confirmedAt nextRenewalDate releasedAt status'
+      )
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      bookings
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get cabin status notifications for logged-in student
 // @route   GET /api/cabins/student/notifications
 // @access  Private/Student
@@ -1532,6 +1561,7 @@ module.exports = {
   getPublicCabins,
   requestCabinHold,
   checkTrackedHolds,
+  getStudentMyBookings,
   getStudentNotifications,
   markStudentNotificationRead,
   markAllStudentNotificationsRead,

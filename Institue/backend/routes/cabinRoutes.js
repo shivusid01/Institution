@@ -6,6 +6,7 @@ const {
   getPublicCabins,
   requestCabinHold,
   checkTrackedHolds,
+  getStudentMyBookings,
   getStudentNotifications,
   markStudentNotificationRead,
   markAllStudentNotificationsRead,
@@ -40,7 +41,8 @@ router.get('/public', getPublicCabins);
 router.post('/:id/hold', holdRequestLimiter, requestCabinHold);
 router.post('/my-status', holdRequestLimiter, checkTrackedHolds);
 
-// Protected Student notification routes
+// Protected Student routes
+router.get('/student/my-bookings', protect, authorize('student'), getStudentMyBookings);
 router.get('/student/notifications', protect, authorize('student'), getStudentNotifications);
 router.patch('/student/notifications/read-all', protect, authorize('student'), markAllStudentNotificationsRead);
 router.patch('/student/notifications/:id/read', protect, authorize('student'), markStudentNotificationRead);

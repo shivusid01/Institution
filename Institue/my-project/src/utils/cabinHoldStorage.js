@@ -98,3 +98,8 @@ export const dismissTrackedHold = (bookingId) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
   window.dispatchEvent(new Event(HOLDS_UPDATED_EVENT));
 };
+
+export const clearTrackedHolds = () => {
+  localStorage.removeItem(STORAGE_KEY);
+  window.dispatchEvent(new Event(HOLDS_UPDATED_EVENT));
+};
