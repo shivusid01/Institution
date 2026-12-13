@@ -73,7 +73,11 @@ const AdminCabinNotificationBell = () => {
       }
     }
     setOpen(false);
-    navigate('/admin/cabins');
+    const params = new URLSearchParams();
+    if (item.data?.cabinId) params.set('cabinId', item.data.cabinId);
+    if (item.data?.bookingId) params.set('bookingId', item.data.bookingId);
+    const qs = params.toString();
+    navigate(qs ? `/admin/cabins?${qs}` : '/admin/cabins');
   };
 
   const handleMarkAllRead = async () => {

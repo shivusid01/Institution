@@ -1,6 +1,6 @@
 // src/pages/admin/ManageCabins.jsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { cabinAPI } from '../../services/api';
 
 const DEFAULT_PLANS = [
@@ -119,11 +119,19 @@ const ManageCabins = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [logActionFilter, setLogActionFilter] = useState('all');
 
+  const [searchParams, setSearchParams] = useSearchParams();
+
   // View Complete Record Modal
   const [recordModal, setRecordModal] = useState({
     open: false,
     loading: false,
     booking: null
+  });
+
+  // Particular Cabin Hold Confirmation Modal (opened from Notification click)
+  const [holdReviewModal, setHoldReviewModal] = useState({
+    open: false,
+    cabin: null
   });
 
   // Add Seat Modal
@@ -230,6 +238,35 @@ const ManageCabins = () => {
     const ticker = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(ticker);
   }, []);
+
+  // Open particular cabin confirmation modal when arriving from an admin notification
+  useEffect(() => {
+    if (loading) return;
+    const targetCabinId = searchParams.get('cabinId');
+    const targetBookingId = searchParams.get('bookingId');
+    if (!targetCabinId && !targetBookingId) return;
+
+    const matchedCabin = cabins.find(
+      (c) =>
+        (targetCabinId && String(c._id) === String(targetCabinId)) ||
+        (targetBookingId && String(c.currentBooking?._id) === String(targetBookingId))
+    );
+
+    if (matchedCabin && matchedCabin.status === 'on_hold' && matchedCabin.currentBooking) {
+      setActiveTab('cabins');
+      setStatusFilter('all');
+      setSearchTerm('');
+      setHoldReviewModal({ open: true, cabin: matchedCabin });
+    } else if (targetBookingId) {
+      handleOpenRecordModal(targetBookingId);
+    } else if (matchedCabin) {
+      setActiveTab('cabins');
+      setStatusFilter('all');
+      setSearchTerm(matchedCabin.cabinNumber || '');
+    }
+
+    setSearchParams({}, { replace: true });
+  }, [loading, cabins, searchParams, setSearchParams]);
 
   const availableCabinsList = useMemo(
     () => cabins.filter((c) => c.status === 'available'),
@@ -2212,6 +2249,162 @@ const ManageCabins = () => {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PARTICULAR CABIN HOLD CONFIRMATION (FROM NOTIFICATION) */}
+      {holdReviewModal.open && holdReviewModal.cabin && holdReviewModal.cabin.currentBooking && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-8">
+            <div className="bg-gradient-to-r from-[#0b4d82] to-blue-900 px-6 py-4 text-white flex items-center justify-between">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-amber-200 font-semibold">
+                  Pending 24-Hour Hold Request
+                </p>
+                <h3 className="text-xl font-bold mt-0.5">
+                  Confirm Cabin {holdReviewModal.cabin.cabinNumber}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHoldReviewModal({ open: false, cabin: null })}
+                className="text-white/80 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-sm">
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
+                <span className="font-semibold text-amber-900">24h Remaining Time</span>
+                <span className="font-mono font-bold text-amber-800">
+                  {formatCountdown(
+                    holdReviewModal.cabin.holdExpiresAt ||
+                      holdReviewModal.cabin.currentBooking.holdExpiresAt,
+                    nowMs
+                  )}
+                </span>
+              </div>
+
+              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Student Name:</span>
+                  <span className="font-bold text-gray-900">
+                    {holdReviewModal.cabin.currentBooking.studentName}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-gray-500">Mobile Number:</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-gray-900">
+                      {holdReviewModal.cabin.currentBooking.mobileNumber}
+                    </span>
+                    <a
+                      href={`tel:+91${holdReviewModal.cabin.currentBooking.mobileNumber}`}
+                      className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-xs font-semibold hover:bg-blue-200"
+                    >
+                      Call
+                    </a>
+                    <a
+                      href={`https://wa.me/91${holdReviewModal.cabin.currentBooking.mobileNumber}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-semibold hover:bg-emerald-200"
+                    >
+                      WhatsApp
+                    </a>
+                  </div>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Selected Monthly Plan:</span>
+                  <span className="font-semibold text-gray-900">
+                    {holdReviewModal.cabin.currentBooking.planLabel} — ₹
+                    {holdReviewModal.cabin.currentBooking.monthlyFee}/month
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Preferred Joining Date:</span>
+                  <span className="font-medium text-gray-900">
+                    {formatDateOnly(holdReviewModal.cabin.currentBooking.joiningDate)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Hold Requested At:</span>
+                  <span className="text-gray-700">
+                    {formatDateTime(
+                      holdReviewModal.cabin.holdCreatedAt ||
+                        holdReviewModal.cabin.currentBooking.holdCreatedAt
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-gray-500">Shift:</span>
+                  <span className="text-gray-800">
+                    {holdReviewModal.cabin.currentBooking.preferredShift ||
+                      holdReviewModal.cabin.shift ||
+                      'All'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetCabin = holdReviewModal.cabin;
+                    setHoldReviewModal({ open: false, cabin: null });
+                    openBookingModal('edit', targetCabin);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50"
+                >
+                  Edit Details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetCabin = holdReviewModal.cabin;
+                    setHoldReviewModal({ open: false, cabin: null });
+                    handleReleaseCabin(targetCabin);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-semibold"
+                >
+                  Release / Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={async () => {
+                    const targetCabin = holdReviewModal.cabin;
+                    setActionBusy(true);
+                    try {
+                      const res = await cabinAPI.updateCabinStatus(targetCabin._id, {
+                        action: 'confirm'
+                      });
+                      if (res.data?.success) {
+                        showMessage('success', res.data.message);
+                        setHoldReviewModal({ open: false, cabin: null });
+                        await fetchDashboard(true);
+                      }
+                    } catch (err) {
+                      showMessage(
+                        'error',
+                        err.response?.data?.message || 'Failed to confirm booking.'
+                      );
+                    } finally {
+                      setActionBusy(false);
+                    }
+                  }}
+                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-60"
+                >
+                  {actionBusy ? 'Confirming...' : '✓ Confirm Booking'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
