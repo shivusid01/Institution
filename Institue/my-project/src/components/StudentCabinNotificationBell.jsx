@@ -3,13 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { cabinAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import {
-  getTrackedHolds,
-  syncTrackedHoldStatuses,
-  markTrackedHoldRead,
-  markAllTrackedHoldsRead,
-  HOLDS_UPDATED_EVENT
-} from '../utils/cabinHoldStorage';
+import { HOLDS_UPDATED_EVENT } from '../utils/cabinHoldStorage';
 
 const formatTimeAgo = (isoDate) => {
   if (!isoDate) return '';
@@ -44,7 +38,6 @@ const getEventMeta = (eventType) => {
     case 'booked':
       return {
         badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        dot: 'bg-emerald-500',
         icon: '✓',
         iconBg: 'bg-emerald-100 text-emerald-700',
         label: 'Confirmed'
@@ -52,7 +45,6 @@ const getEventMeta = (eventType) => {
     case 'renewed':
       return {
         badge: 'bg-blue-100 text-blue-800 border-blue-200',
-        dot: 'bg-blue-500',
         icon: '↻',
         iconBg: 'bg-blue-100 text-blue-700',
         label: 'Renewed'
@@ -62,7 +54,6 @@ const getEventMeta = (eventType) => {
     case 'released':
       return {
         badge: 'bg-red-100 text-red-800 border-red-200',
-        dot: 'bg-red-500',
         icon: '!',
         iconBg: 'bg-red-100 text-red-700',
         label: eventType.charAt(0).toUpperCase() + eventType.slice(1)
@@ -71,7 +62,6 @@ const getEventMeta = (eventType) => {
     default:
       return {
         badge: 'bg-amber-100 text-amber-800 border-amber-200',
-        dot: 'bg-amber-500',
         icon: '⏳',
         iconBg: 'bg-amber-100 text-amber-700',
         label: 'On Hold'
@@ -83,39 +73,72 @@ const StudentCabinNotificationBell = () => {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const containerRef = useRef(null);
+  const seenNotifIdsRef = useRef(new Set());
+  const initializedRef = useRef(false);
 
   const isLoggedStudent = isAuthenticated && user?.role === 'student';
 
   const [open, setOpen] = useState(false);
   const [serverNotifications, setServerNotifications] = useState([]);
-  const [trackedHolds, setTrackedHolds] = useState(() => getTrackedHolds());
   const [selectedPass, setSelectedPass] = useState(null);
+  const [liveToast, setLiveToast] = useState(null);
 
   const refreshData = useCallback(async () => {
     if (!isLoggedStudent) {
       setServerNotifications([]);
-      setTrackedHolds([]);
+      setLiveToast(null);
+      seenNotifIdsRef.current = new Set();
+      initializedRef.current = false;
       return;
     }
 
     try {
-      const localHolds = getTrackedHolds();
-      if (localHolds.length > 0) {
-        const res = await cabinAPI.checkTrackedHolds(
-          localHolds.map((h) => ({ bookingId: h.bookingId, trackingToken: h.trackingToken }))
-        );
-        if (res.data?.success) {
-          setTrackedHolds(syncTrackedHoldStatuses(res.data.bookings || []));
-        } else {
-          setTrackedHolds(localHolds);
-        }
-      } else {
-        setTrackedHolds([]);
-      }
-
-      const stuRes = await cabinAPI.getStudentNotifications({ limit: 15 });
+      const stuRes = await cabinAPI.getStudentNotifications({ limit: 20 });
       if (stuRes.data?.success) {
-        setServerNotifications(stuRes.data.notifications || []);
+        const list = stuRes.data.notifications || [];
+        setServerNotifications(list);
+
+        if (!initializedRef.current) {
+          list.forEach((n) => seenNotifIdsRef.current.add(String(n._id)));
+          initializedRef.current = true;
+          // Show toast for latest unread confirmation immediately after login/load if recent
+          const latestUnreadConfirm = list.find(
+            (n) => !n.read && (n.data?.eventType === 'confirmed' || n.data?.eventType === 'booked')
+          );
+          if (latestUnreadConfirm) {
+            setLiveToast({
+              id: latestUnreadConfirm._id,
+              source: 'server',
+              bookingId: latestUnreadConfirm.data?.bookingId,
+              eventType: latestUnreadConfirm.data?.eventType || 'confirmed',
+              title: latestUnreadConfirm.title,
+              message: latestUnreadConfirm.message,
+              read: false,
+              timestamp: latestUnreadConfirm.createdAt,
+              details: latestUnreadConfirm.data || {}
+            });
+          }
+        } else {
+          // Detect newly arrived unread notifications without page refresh
+          const newlyArrived = list.find(
+            (n) => !n.read && !seenNotifIdsRef.current.has(String(n._id))
+          );
+          list.forEach((n) => seenNotifIdsRef.current.add(String(n._id)));
+          if (newlyArrived) {
+            setLiveToast({
+              id: newlyArrived._id,
+              source: 'server',
+              bookingId: newlyArrived.data?.bookingId,
+              eventType: newlyArrived.data?.eventType || 'confirmed',
+              title: newlyArrived.title,
+              message: newlyArrived.message,
+              read: false,
+              timestamp: newlyArrived.createdAt,
+              details: newlyArrived.data || {}
+            });
+            window.dispatchEvent(new Event(HOLDS_UPDATED_EVENT));
+          }
+        }
       }
     } catch {
       // Fail silently in navbar polling
@@ -124,14 +147,29 @@ const StudentCabinNotificationBell = () => {
 
   useEffect(() => {
     refreshData();
-    const interval = setInterval(refreshData, 15000);
-    const onLocalUpdate = () => setTrackedHolds(getTrackedHolds());
-    window.addEventListener(HOLDS_UPDATED_EVENT, onLocalUpdate);
+    if (!isLoggedStudent) return undefined;
+
+    const interval = setInterval(refreshData, 5000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshData();
+      }
+    };
+    window.addEventListener('focus', refreshData);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
     return () => {
       clearInterval(interval);
-      window.removeEventListener(HOLDS_UPDATED_EVENT, onLocalUpdate);
+      window.removeEventListener('focus', refreshData);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, [refreshData]);
+  }, [isLoggedStudent, refreshData]);
+
+  useEffect(() => {
+    if (!liveToast) return undefined;
+    const timer = setTimeout(() => setLiveToast(null), 10000);
+    return () => clearTimeout(timer);
+  }, [liveToast]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -143,16 +181,9 @@ const StudentCabinNotificationBell = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Merge server notifications (for logged-in students) + browser tracked holds (deduped by bookingId)
-  const items = useMemo(() => {
-    const seenBookingIds = new Set();
-    const merged = [];
-
-    for (const n of serverNotifications) {
-      if (n.data?.bookingId) {
-        seenBookingIds.add(String(n.data.bookingId));
-      }
-      merged.push({
+  const items = useMemo(
+    () =>
+      serverNotifications.map((n) => ({
         id: n._id,
         source: 'server',
         bookingId: n.data?.bookingId,
@@ -162,62 +193,15 @@ const StudentCabinNotificationBell = () => {
         read: !!n.read,
         timestamp: n.createdAt,
         details: n.data || {}
-      });
-    }
-
-    for (const h of trackedHolds) {
-      if (seenBookingIds.has(String(h.bookingId))) continue;
-      const status = h.status || h.lastSeenStatus || 'on_hold';
-      const title =
-        status === 'booked'
-          ? `Seat Confirmed: Cabin ${h.cabinNumber}`
-          : status === 'expired'
-          ? `Hold Expired: Cabin ${h.cabinNumber}`
-          : status === 'cancelled' || status === 'released'
-          ? `Hold ${status === 'cancelled' ? 'Cancelled' : 'Released'}: Cabin ${h.cabinNumber}`
-          : `24h Hold Active: Cabin ${h.cabinNumber}`;
-
-      const message =
-        status === 'booked'
-          ? `Your cabin request for ${h.cabinNumber} (${h.planLabel} • ₹${h.monthlyFee}/mo) has been confirmed by the admin!`
-          : status === 'expired'
-          ? `Your 24-hour temporary hold on Cabin ${h.cabinNumber} has expired.`
-          : status === 'cancelled' || status === 'released'
-          ? `Cabin ${h.cabinNumber} has been marked available by the admin.`
-          : `Call admin within 24 hours to confirm Cabin ${h.cabinNumber} (${h.planLabel}).`;
-
-      merged.push({
-        id: `local-${h.bookingId}`,
-        source: 'local',
-        bookingId: h.bookingId,
-        eventType: status === 'booked' ? 'confirmed' : status,
-        title,
-        message,
-        read: !h.unread,
-        timestamp: h.statusUpdatedAt || h.savedAt,
-        details: {
-          cabinNumber: h.cabinNumber,
-          studentName: h.studentName,
-          planLabel: h.planLabel,
-          monthlyFee: h.monthlyFee,
-          joiningDate: h.joiningDate,
-          confirmedAt: h.confirmedAt,
-          nextRenewalDate: h.nextRenewalDate,
-          holdExpiresAt: h.holdExpiresAt,
-          status
-        }
-      });
-    }
-
-    return merged.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-  }, [serverNotifications, trackedHolds]);
+      })),
+    [serverNotifications]
+  );
 
   const unreadCount = useMemo(
     () => items.filter((item) => !item.read).length,
     [items]
   );
 
-  // Only render bell when logged in as a student (never show when logged out or admin)
   if (!isLoggedStudent) {
     return null;
   }
@@ -230,33 +214,28 @@ const StudentCabinNotificationBell = () => {
 
   const handleItemClick = async (item) => {
     if (!item.read) {
-      if (item.source === 'server') {
-        try {
-          await cabinAPI.markStudentNotificationRead(item.id);
-          setServerNotifications((prev) =>
-            prev.map((n) => (n._id === item.id ? { ...n, read: true } : n))
-          );
-        } catch {
-          // ignore
-        }
-      } else if (item.bookingId) {
-        markTrackedHoldRead(item.bookingId);
+      try {
+        await cabinAPI.markStudentNotificationRead(item.id);
+        setServerNotifications((prev) =>
+          prev.map((n) => (n._id === item.id ? { ...n, read: true } : n))
+        );
+      } catch {
+        // ignore
       }
     }
+    setLiveToast(null);
     setOpen(false);
     setSelectedPass(item);
   };
 
   const handleMarkAllRead = async () => {
-    if (isLoggedStudent) {
-      try {
-        await cabinAPI.markAllStudentNotificationsRead();
-        setServerNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      } catch {
-        // ignore
-      }
+    try {
+      await cabinAPI.markAllStudentNotificationsRead();
+      setServerNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setLiveToast(null);
+    } catch {
+      // ignore
     }
-    markAllTrackedHoldsRead();
   };
 
   const hasUnreadConfirmed = items.some(
@@ -383,6 +362,49 @@ const StudentCabinNotificationBell = () => {
         )}
       </div>
 
+      {/* Live Floating Toast Alert when Admin confirms/updates booking without page refresh */}
+      {liveToast && (
+        <div
+          className="fixed bottom-5 right-5 z-50 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border-2 border-emerald-400 overflow-hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="bg-gradient-to-r from-emerald-600 to-emerald-800 px-4 py-2.5 text-white flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider">
+              Library Cabin Update
+            </span>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              className="text-white/80 hover:text-white text-xs font-bold"
+              aria-label="Dismiss notification"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="p-4 space-y-2.5">
+            <h4 className="font-bold text-gray-900 text-sm">{liveToast.title}</h4>
+            <p className="text-xs text-gray-600 leading-relaxed">{liveToast.message}</p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setLiveToast(null)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100"
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                onClick={() => handleItemClick(liveToast)}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              >
+                View Seat Pass
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Professional Seat Confirmation / Status Pass Modal */}
       {selectedPass && (
         <div
@@ -404,7 +426,7 @@ const StudentCabinNotificationBell = () => {
             >
               <div>
                 <p className="text-xs uppercase tracking-wider text-white/80 font-semibold">
-                  Sharma Institute – Library Pass
+                  Sharma Library – Seat Pass
                 </p>
                 <h3 className="text-xl font-bold mt-0.5">{selectedPass.title}</h3>
               </div>

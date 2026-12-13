@@ -36,10 +36,17 @@ const holdRequestLimiter = rateLimit({
   }
 });
 
+const statusCheckLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 // Public routes (sanitized availability only; zero student personal data)
 router.get('/public', getPublicCabins);
 router.post('/:id/hold', holdRequestLimiter, requestCabinHold);
-router.post('/my-status', holdRequestLimiter, checkTrackedHolds);
+router.post('/my-status', statusCheckLimiter, checkTrackedHolds);
 
 // Protected Student routes
 router.get('/student/my-bookings', protect, authorize('student'), getStudentMyBookings);

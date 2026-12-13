@@ -3,9 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { cabinAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
-  getTrackedHolds,
   saveTrackedHold,
-  syncTrackedHoldStatuses,
   dismissTrackedHold,
   HOLDS_UPDATED_EVENT
 } from '../utils/cabinHoldStorage';
@@ -110,34 +108,13 @@ const LibraryCabins = () => {
     }
 
     try {
-      const [stuRes, localHolds] = await Promise.all([
-        cabinAPI.getStudentBookings(),
-        Promise.resolve(getTrackedHolds())
-      ]);
-
-      const serverList = stuRes.data?.success ? stuRes.data.bookings || [] : [];
-      let syncedLocal = [];
-
-      if (localHolds.length > 0) {
-        const res = await cabinAPI.checkTrackedHolds(
-          localHolds.map((h) => ({ bookingId: h.bookingId, trackingToken: h.trackingToken }))
-        );
-        syncedLocal = res.data?.success ? syncTrackedHoldStatuses(res.data.bookings || []) : localHolds;
+      const stuRes = await cabinAPI.getStudentBookings();
+      if (stuRes.data?.success) {
+        const serverList = stuRes.data.bookings || [];
+        setTrackedHolds(serverList.map((b) => ({ ...b, bookingId: b._id })));
       }
-
-      const byId = new Map();
-      for (const b of serverList) {
-        byId.set(String(b._id), { ...b, bookingId: b._id });
-      }
-      for (const l of syncedLocal) {
-        if (!byId.has(String(l.bookingId))) {
-          byId.set(String(l.bookingId), l);
-        }
-      }
-
-      setTrackedHolds(Array.from(byId.values()));
     } catch {
-      setTrackedHolds([]);
+      // Keep existing state on transient error
     }
   }, [isLoggedStudent]);
 
@@ -180,12 +157,22 @@ const LibraryCabins = () => {
     const interval = setInterval(() => {
       fetchCabins(true);
       refreshTrackedHolds();
-    }, 15000);
+    }, 5000);
     const onHoldsChange = () => refreshTrackedHolds();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        fetchCabins(true);
+        refreshTrackedHolds();
+      }
+    };
     window.addEventListener(HOLDS_UPDATED_EVENT, onHoldsChange);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
     return () => {
       clearInterval(interval);
       window.removeEventListener(HOLDS_UPDATED_EVENT, onHoldsChange);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [fetchCabins, refreshTrackedHolds]);
 
@@ -308,7 +295,7 @@ const LibraryCabins = () => {
           mobileNumber: formData.mobileNumber.trim(),
           preferredShift: formData.preferredShift
         });
-        await fetchCabins(true);
+        await Promise.all([fetchCabins(true), refreshTrackedHolds()]);
       }
     } catch (err) {
       const msg =

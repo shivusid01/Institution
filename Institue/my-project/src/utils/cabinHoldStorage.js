@@ -44,7 +44,9 @@ export const syncTrackedHoldStatuses = (serverBookings = []) => {
     if (!live) return item;
 
     const statusChanged = item.lastSeenStatus !== live.status;
-    if (statusChanged || item.confirmedAt !== live.confirmedAt || item.nextRenewalDate !== live.nextRenewalDate) {
+    const confirmedChanged = (item.confirmedAt || null) !== (live.confirmedAt || null);
+    const renewalChanged = (item.nextRenewalDate || null) !== (live.nextRenewalDate || null);
+    if (statusChanged || confirmedChanged || renewalChanged) {
       changed = true;
     }
 
