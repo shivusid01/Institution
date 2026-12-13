@@ -6,7 +6,7 @@ import { renderGroupedClassOptions } from '../constants/classData'
 import AdminCabinNotificationBell from './AdminCabinNotificationBell'
 import StudentCabinNotificationBell from './StudentCabinNotificationBell'
 
-import logo from '../assets/logo.jpg'
+import logo from '../assets/logo.png'
 
 const UserAvatar = ({ user, getImageUrl, isMobile = false }) => {
   const [imageError, setImageError] = useState(false);
@@ -117,17 +117,15 @@ const Navbar = () => {
           <div className="container mx-auto px-4 flex justify-between items-center">
             {/* Logo and Institution Title */}
             <a href="/" className="flex items-center space-x-3 group" onClick={() => setIsMobileMenuOpen(false)}>
-              <div className="relative">
-                <img src={logo} alt="Sharma Institute" className="h-14 w-20 object-contain" />
-              </div>
-              <div>
-                <span className="text-2xl font-bold text-blue-900 group-hover:text-blue-700 transition-colors">
-                  Sharma Institute
-                </span>
-                <p className="text-xs text-gray-500 font-medium tracking-wide">
-                  Excellence in Education
-                </p>
-              </div>
+              <img
+                src={logo}
+                alt="Sharma Institute"
+                className="h-11 sm:h-13 md:h-14 w-auto max-w-[200px] sm:max-w-[250px] object-contain"
+              />
+              <span className="sr-only">Sharma Institute</span>
+              <p className="hidden lg:block text-xs text-gray-500 font-medium tracking-wide border-l border-gray-200 pl-3">
+                Excellence in Education
+              </p>
             </a>
 
             {/* Desktop Auth Section */}
