@@ -12,6 +12,7 @@ import Footer from './components/Footer'
 import Home from './pages/Home'
 import About from './pages/About'
 import Courses from './pages/Courses'
+import LibraryCabins from './pages/LibraryCabins'
 import Contact from './pages/Contact'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
@@ -30,6 +31,7 @@ import ManageStudents from './pages/admin/ManageStudents'
 import PaymentRecords from './pages/admin/PaymentRecords'
 import NoticesManagement from './pages/admin/NoticesManagement'
 import ManageMembers from './pages/admin/ManageMembers'
+import ManageCabins from './pages/admin/ManageCabins'
 // import Reports from './pages/admin/Reports'
 
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -65,6 +67,7 @@ function App() {
               <Route path="/" element={<Home />} />
               <Route path="/about" element={<About />} />
               <Route path="/courses" element={<Courses />} />
+              <Route path="/library-cabins" element={<LibraryCabins />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
@@ -95,6 +98,7 @@ function App() {
                 <Route path="/admin/payments" element={<PaymentRecords />} />
                 <Route path="/admin/notices" element={<NoticesManagement />} />
                 <Route path="/admin/members" element={<ManageMembers />} />
+                <Route path="/admin/cabins" element={<ManageCabins />} />
                 {/* <Route path="/admin/reports" element={<Reports />} /> */}
               </Route>
               

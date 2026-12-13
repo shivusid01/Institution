@@ -450,4 +450,22 @@ export const memberAPI = {
   deleteMember: (id) => api.delete(`/members/${id}`)
 };
 
+// ================= LIBRARY CABIN APIs =================
+export const cabinAPI = {
+  // Public endpoints
+  getPublicCabins: (params) => api.get('/cabins/public', { params }),
+  requestCabinHold: (cabinId, data) => api.post(`/cabins/${cabinId}/hold`, data),
+
+  // Admin-only endpoints
+  getAdminDashboard: (params) => api.get('/cabins/admin/dashboard', { params }),
+  getBookingById: (bookingId) => api.get(`/cabins/admin/bookings/${bookingId}`),
+  createCabins: (data) => api.post('/cabins/admin/cabins', data),
+  updateCabinMeta: (cabinId, data) => api.patch(`/cabins/admin/cabins/${cabinId}`, data),
+  deleteCabin: (cabinId) => api.delete(`/cabins/admin/cabins/${cabinId}`),
+  updateCabinStatus: (cabinId, data) => api.patch(`/cabins/admin/cabins/${cabinId}/status`, data),
+  updateBookingDetails: (bookingId, data) => api.put(`/cabins/admin/bookings/${bookingId}`, data),
+  renewBooking: (bookingId, data) => api.post(`/cabins/admin/bookings/${bookingId}/renew`, data),
+  getActivityLogs: (params) => api.get('/cabins/admin/logs', { params })
+};
+
 export default api;

@@ -74,6 +74,14 @@ const createIndexes = async () => {
     await createIndexSafe('notices', { category: 1, priority: 1 });
     await createIndexSafe('notices', { target: 1 });
     await createIndexSafe('notices', { publishedBy: 1 });
+
+    // Library Cabin indexes
+    await createIndexSafe('librarycabins', { labelNormalized: 1 }, { unique: true });
+    await createIndexSafe('librarycabins', { status: 1, holdExpiresAt: 1 });
+    await createIndexSafe('cabinbookings', { status: 1, holdExpiresAt: 1 });
+    await createIndexSafe('cabinbookings', { cabinId: 1, createdAt: -1 });
+    await createIndexSafe('cabinrenewals', { bookingId: 1, renewedAt: -1 });
+    await createIndexSafe('cabinactivitylogs', { timestamp: -1 });
     
     console.log('✅ Database indexes created successfully');
   } catch (error) {

@@ -1,5 +1,6 @@
 const cron = require('node-cron');
 const Class = require('../models/Class');
+const { expireOverdueHolds } = require('./cabinExpiryService');
 
 // Run every minute to update class statuses
 const setupCronJobs = () => {
@@ -106,8 +107,26 @@ const setupCronJobs = () => {
     }
   });
 
+  // Run every minute to auto-expire 24-hour Library Cabin holds
+  cron.schedule('* * * * *', async () => {
+    try {
+      const result = await expireOverdueHolds();
+      if (result.expiredCount > 0) {
+        console.log(`🪑 Auto-expired ${result.expiredCount} overdue library cabin hold(s)`);
+      }
+    } catch (error) {
+      console.error('❌ Error in library cabin expiry cron job:', error);
+    }
+  });
+
+  // Immediate sweep on startup in case holds expired while server was offline
+  expireOverdueHolds().catch((err) =>
+    console.error('❌ Initial library cabin expiry sweep failed:', err)
+  );
+
   console.log('⏰ Cron jobs scheduled:');
   console.log('  - Every minute: Update class statuses');
+  console.log('  - Every minute: Auto-expire 24h library cabin holds');
   console.log('  - Every hour: Verify class statuses');
   console.log('  - Every day at midnight: Clean up old classes (7+ days old)');
 };

@@ -1,0 +1,48 @@
+// backend/routes/cabinRoutes.js
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const router = express.Router();
+const {
+  getPublicCabins,
+  requestCabinHold,
+  getAdminDashboard,
+  getBookingById,
+  createCabins,
+  deleteCabin,
+  updateCabinMeta,
+  updateCabinStatus,
+  updateBookingDetails,
+  renewBooking,
+  getActivityLogs
+} = require('../controllers/cabinController');
+const { protect, authorize } = require('../middleware/authMiddleware');
+
+const holdRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many cabin hold requests from this IP. Please try again after 15 minutes or call the admin directly.'
+  }
+});
+
+// Public routes (sanitized availability only; zero student personal data)
+router.get('/public', getPublicCabins);
+router.post('/:id/hold', holdRequestLimiter, requestCabinHold);
+
+// Protected Admin routes
+router.use('/admin', protect, authorize('admin'));
+
+router.get('/admin/dashboard', getAdminDashboard);
+router.get('/admin/logs', getActivityLogs);
+router.get('/admin/bookings/:bookingId', getBookingById);
+router.post('/admin/cabins', createCabins);
+router.patch('/admin/cabins/:id', updateCabinMeta);
+router.delete('/admin/cabins/:id', deleteCabin);
+router.patch('/admin/cabins/:id/status', updateCabinStatus);
+router.put('/admin/bookings/:bookingId', updateBookingDetails);
+router.post('/admin/bookings/:bookingId/renew', renewBooking);
+
+module.exports = router;

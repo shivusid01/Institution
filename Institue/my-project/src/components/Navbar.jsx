@@ -87,6 +87,7 @@ const Navbar = () => {
     { path: '/', label: 'Home' },
     { path: '/about', label: 'About' },
     { path: '/courses', label: 'Courses' },
+    { path: '/library-cabins', label: 'Library Cabins' },
     { path: '/contact', label: 'Contact' },
   ]
 
