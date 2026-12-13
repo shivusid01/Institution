@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { renderGroupedClassOptions } from '../constants/classData'
 import AdminCabinNotificationBell from './AdminCabinNotificationBell'
+import StudentCabinNotificationBell from './StudentCabinNotificationBell'
 
 import logo from '../assets/logo.jpg'
 
@@ -134,6 +135,7 @@ const Navbar = () => {
               {isAuthenticated && user ? (
                 <div className="flex items-center space-x-4">
                   {user.role === 'admin' && <AdminCabinNotificationBell />}
+                  {user.role === 'student' && <StudentCabinNotificationBell />}
                   <a 
                     href={user.role === 'student' ? '/student/profile' : '#'} 
                     className={`flex items-center space-x-3 transition-opacity ${user.role === 'student' ? 'hover:opacity-80 cursor-pointer' : 'cursor-default'}`}
@@ -157,6 +159,7 @@ const Navbar = () => {
                 </div>
               ) : (
                 <div className="flex items-center space-x-3">
+                  <StudentCabinNotificationBell />
                   <a 
                     href="/login" 
                     className="px-4 py-2 text-gray-700 hover:text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-all duration-200"
@@ -173,9 +176,13 @@ const Navbar = () => {
               )}
             </div>
 
-            {/* Mobile menu toggle + Admin Bell */}
+            {/* Mobile menu toggle + Notification Bell */}
             <div className="md:hidden flex items-center space-x-2">
-              {isAuthenticated && user?.role === 'admin' && <AdminCabinNotificationBell />}
+              {isAuthenticated && user?.role === 'admin' ? (
+                <AdminCabinNotificationBell />
+              ) : (
+                <StudentCabinNotificationBell />
+              )}
               <button 
                 onClick={toggleMobileMenu}
                 className="text-gray-700 focus:outline-none p-2 rounded-lg hover:bg-gray-100"

@@ -17,7 +17,7 @@ const notificationSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['payment', 'class', 'notice', 'system', 'info', 'warning', 'cabin_hold'],
+    enum: ['payment', 'class', 'notice', 'system', 'info', 'warning', 'cabin_hold', 'cabin_status'],
     default: 'info'
   },
   data: {

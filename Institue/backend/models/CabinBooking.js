@@ -89,6 +89,17 @@ const cabinBookingSchema = new mongoose.Schema(
       type: Boolean,
       default: false
     },
+    studentUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true
+    },
+    trackingToken: {
+      type: String,
+      default: null,
+      select: false
+    },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

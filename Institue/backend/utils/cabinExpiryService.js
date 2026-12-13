@@ -2,6 +2,7 @@
 const LibraryCabin = require('../models/LibraryCabin');
 const CabinBooking = require('../models/CabinBooking');
 const CabinActivityLog = require('../models/CabinActivityLog');
+const { notifyStudentOnCabinEvent } = require('./cabinNotificationHelper');
 
 let isSweepRunning = false;
 
@@ -81,6 +82,15 @@ const expireOverdueHolds = async () => {
         performedByName: 'System (Auto-Expiry)',
         timestamp: now
       });
+
+      if (booking) {
+        await notifyStudentOnCabinEvent({
+          booking,
+          eventType: 'expired',
+          title: `Hold Expired: Cabin ${updatedCabin.cabinNumber}`,
+          message: `Your 24-hour temporary hold on Cabin ${updatedCabin.cabinNumber} has expired because it was not confirmed in time. Please submit a new request or contact admin.`
+        });
+      }
     }
 
     return { expiredCount, skipped: false };

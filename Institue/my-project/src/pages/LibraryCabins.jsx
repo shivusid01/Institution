@@ -1,6 +1,13 @@
 // src/pages/LibraryCabins.jsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { cabinAPI } from '../services/api';
+import {
+  getTrackedHolds,
+  saveTrackedHold,
+  syncTrackedHoldStatuses,
+  dismissTrackedHold,
+  HOLDS_UPDATED_EVENT
+} from '../utils/cabinHoldStorage';
 
 const DEFAULT_PLANS = [
   { label: '3 Hours', hours: 3, monthlyFee: 250 },
@@ -89,6 +96,25 @@ const LibraryCabins = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [trackedHolds, setTrackedHolds] = useState(() => getTrackedHolds());
+
+  const refreshTrackedHolds = useCallback(async () => {
+    const localHolds = getTrackedHolds();
+    if (localHolds.length === 0) {
+      setTrackedHolds([]);
+      return;
+    }
+    try {
+      const res = await cabinAPI.checkTrackedHolds(
+        localHolds.map((h) => ({ bookingId: h.bookingId, trackingToken: h.trackingToken }))
+      );
+      if (res.data?.success) {
+        setTrackedHolds(syncTrackedHoldStatuses(res.data.bookings || []));
+      }
+    } catch {
+      setTrackedHolds(localHolds);
+    }
+  }, []);
 
   const fetchCabins = useCallback(async (isSilent = false) => {
     try {
@@ -125,11 +151,18 @@ const LibraryCabins = () => {
 
   useEffect(() => {
     fetchCabins(false);
+    refreshTrackedHolds();
     const interval = setInterval(() => {
       fetchCabins(true);
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [fetchCabins]);
+      refreshTrackedHolds();
+    }, 15000);
+    const onHoldsChange = () => setTrackedHolds(getTrackedHolds());
+    window.addEventListener(HOLDS_UPDATED_EVENT, onHoldsChange);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener(HOLDS_UPDATED_EVENT, onHoldsChange);
+    };
+  }, [fetchCabins, refreshTrackedHolds]);
 
   const displayedCabins = useMemo(() => {
     if (selectedShift === 'All') return cabins;
@@ -229,8 +262,21 @@ const LibraryCabins = () => {
       });
 
       if (response.data?.success) {
+        const conf = response.data.holdConfirmation;
+        saveTrackedHold({
+          bookingId: conf.bookingId,
+          trackingToken: conf.trackingToken,
+          cabinNumber: conf.cabinNumber,
+          studentName: formData.studentName.trim(),
+          planLabel: conf.planLabel,
+          monthlyFee: conf.monthlyFee,
+          joiningDate: conf.joiningDate,
+          holdExpiresAt: conf.holdExpiresAt,
+          status: 'on_hold',
+          lastSeenStatus: 'on_hold'
+        });
         setConfirmation({
-          ...response.data.holdConfirmation,
+          ...conf,
           studentName: formData.studentName.trim(),
           mobileNumber: formData.mobileNumber.trim(),
           preferredShift: formData.preferredShift
@@ -355,6 +401,106 @@ const LibraryCabins = () => {
             </div>
           </div>
         </section>
+
+        {/* Live Status Banner for Student's Submitted Cabin Requests */}
+        {trackedHolds.filter((h) => !h.dismissed).length > 0 && (
+          <section aria-label="Your Cabin Booking Status" className="space-y-3">
+            {trackedHolds
+              .filter((h) => !h.dismissed)
+              .map((hold) => {
+                const st = hold.status || hold.lastSeenStatus || 'on_hold';
+                const isBooked = st === 'booked';
+                const isOnHold = st === 'on_hold';
+
+                return (
+                  <div
+                    key={hold.bookingId}
+                    className={`rounded-2xl border-2 p-4 sm:p-5 shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
+                      isBooked
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                        : isOnHold
+                        ? 'bg-amber-50 border-amber-300 text-amber-950'
+                        : 'bg-red-50 border-red-200 text-red-950'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold flex-shrink-0 ${
+                          isBooked
+                            ? 'bg-emerald-600 text-white'
+                            : isOnHold
+                            ? 'bg-amber-500 text-white'
+                            : 'bg-red-600 text-white'
+                        }`}
+                      >
+                        {isBooked ? '✓' : isOnHold ? '⏳' : '!'}
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-base sm:text-lg">
+                            {isBooked
+                              ? `Booking Confirmed! Cabin ${hold.cabinNumber}`
+                              : isOnHold
+                              ? `24h Hold Active — Cabin ${hold.cabinNumber}`
+                              : `Cabin ${hold.cabinNumber} — Hold ${
+                                  st === 'expired'
+                                    ? 'Expired'
+                                    : st === 'cancelled'
+                                    ? 'Cancelled'
+                                    : 'Released'
+                                }`}
+                          </h3>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
+                              isBooked
+                                ? 'bg-emerald-200 text-emerald-900'
+                                : isOnHold
+                                ? 'bg-amber-200 text-amber-900'
+                                : 'bg-red-200 text-red-900'
+                            }`}
+                          >
+                            {isBooked ? 'Confirmed' : st.replace('_', ' ')}
+                          </span>
+                        </div>
+                        <p className="text-sm mt-1">
+                          {isBooked ? (
+                            <>
+                              Your seat is confirmed for <strong>{hold.planLabel}</strong> (₹
+                              {hold.monthlyFee}/month). Joining:{' '}
+                              <strong>{formatDateOnly(hold.joiningDate)}</strong>
+                              {hold.nextRenewalDate && (
+                                <>
+                                  {' '}
+                                  • Next Renewal:{' '}
+                                  <strong>{formatDateOnly(hold.nextRenewalDate)}</strong>
+                                </>
+                              )}
+                            </>
+                          ) : isOnHold ? (
+                            <>
+                              Plan: <strong>{hold.planLabel}</strong> (₹{hold.monthlyFee}/mo). Call
+                              admin before <strong>{formatDateTime(hold.holdExpiresAt)}</strong> to
+                              confirm your seat.
+                            </>
+                          ) : (
+                            'This cabin hold is no longer active. You can select another available cabin below.'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => dismissTrackedHold(hold.bookingId)}
+                      className="self-end sm:self-center px-3 py-1.5 rounded-lg bg-white/80 hover:bg-white text-xs font-semibold text-gray-700 border border-gray-200"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                );
+              })}
+          </section>
+        )}
 
         {/* B. Library Information & Monthly Pricing */}
         <section className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">

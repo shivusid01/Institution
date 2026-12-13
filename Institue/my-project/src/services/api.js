@@ -455,6 +455,12 @@ export const cabinAPI = {
   // Public endpoints
   getPublicCabins: (params) => api.get('/cabins/public', { params }),
   requestCabinHold: (cabinId, data) => api.post(`/cabins/${cabinId}/hold`, data),
+  checkTrackedHolds: (holds) => api.post('/cabins/my-status', { holds }),
+
+  // Student-only endpoints
+  getStudentNotifications: (params) => api.get('/cabins/student/notifications', { params }),
+  markStudentNotificationRead: (id) => api.patch(`/cabins/student/notifications/${id}/read`),
+  markAllStudentNotificationsRead: () => api.patch('/cabins/student/notifications/read-all'),
 
   // Admin-only endpoints
   getAdminDashboard: (params) => api.get('/cabins/admin/dashboard', { params }),

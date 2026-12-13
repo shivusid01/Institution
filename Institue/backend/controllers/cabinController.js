@@ -1,4 +1,6 @@
 // backend/controllers/cabinController.js
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const LibraryCabin = require('../models/LibraryCabin');
 const CabinBooking = require('../models/CabinBooking');
@@ -6,6 +8,7 @@ const CabinRenewal = require('../models/CabinRenewal');
 const CabinActivityLog = require('../models/CabinActivityLog');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const { notifyStudentOnCabinEvent } = require('../utils/cabinNotificationHelper');
 const {
   CABIN_PLANS,
   CABIN_PLAN_MAP,
@@ -24,6 +27,20 @@ const getTodayISTDateString = () => {
   const istOffsetMs = 5.5 * 60 * 60 * 1000;
   const istDate = new Date(now.getTime() + istOffsetMs);
   return istDate.toISOString().split('T')[0];
+};
+
+const extractOptionalUserId = (req) => {
+  try {
+    const authHeader = req.headers?.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ') || !process.env.JWT_SECRET) {
+      return null;
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    return decoded?.id && mongoose.Types.ObjectId.isValid(decoded.id) ? decoded.id : null;
+  } catch {
+    return null;
+  }
 };
 
 const normalizeMobileNumber = (raw) => {
@@ -213,6 +230,8 @@ const requestCabinHold = async (req, res, next) => {
     const effectiveShift =
       data.preferredShift !== 'All' ? data.preferredShift : existingCabin.shift || 'All';
     const nextRenewalDate = addOneMonth(data.joiningDate);
+    const trackingToken = crypto.randomBytes(24).toString('hex');
+    const studentUserId = extractOptionalUserId(req);
 
     try {
       await CabinBooking.create({
@@ -230,6 +249,8 @@ const requestCabinHold = async (req, res, next) => {
         holdExpiresAt,
         nextRenewalDate,
         status: 'on_hold',
+        studentUserId,
+        trackingToken,
         createdByAdmin: false
       });
     } catch (bookingErr) {
@@ -293,6 +314,8 @@ const requestCabinHold = async (req, res, next) => {
       success: true,
       message: 'Your cabin request has been submitted successfully!',
       holdConfirmation: {
+        bookingId,
+        trackingToken,
         cabinId: lockedCabin._id,
         cabinNumber: lockedCabin.cabinNumber,
         planLabel: data.plan.label,
@@ -804,6 +827,13 @@ const updateCabinStatus = async (req, res, next) => {
         timestamp: now
       });
 
+      await notifyStudentOnCabinEvent({
+        booking,
+        eventType: 'confirmed',
+        title: `Seat Confirmed: Cabin ${cabin.cabinNumber}`,
+        message: `Your hold request for Cabin ${cabin.cabinNumber} (${booking.planLabel} • ₹${booking.monthlyFee}/mo) has been confirmed by the admin. Next renewal: ${renewalDate.toISOString().split('T')[0]}.`
+      });
+
       return res.status(200).json({
         success: true,
         message: `Cabin ${cabin.cabinNumber} booking confirmed for ${booking.studentName}.`
@@ -852,6 +882,20 @@ const updateCabinStatus = async (req, res, next) => {
         performedByName: adminName,
         timestamp: now
       });
+
+      if (booking) {
+        const isCancelledHold = prevStatus === 'on_hold';
+        await notifyStudentOnCabinEvent({
+          booking,
+          eventType: isCancelledHold ? 'cancelled' : 'released',
+          title: isCancelledHold
+            ? `Hold Request Cancelled: Cabin ${cabin.cabinNumber}`
+            : `Cabin Released: ${cabin.cabinNumber}`,
+          message: isCancelledHold
+            ? `Your temporary hold request for Cabin ${cabin.cabinNumber} was cancelled by the admin.`
+            : `Your booking for Cabin ${cabin.cabinNumber} has been marked available by the admin.`
+        });
+      }
 
       return res.status(200).json({
         success: true,
@@ -934,6 +978,15 @@ const updateCabinStatus = async (req, res, next) => {
         timestamp: now
       });
 
+      if (!isHold) {
+        await notifyStudentOnCabinEvent({
+          booking,
+          eventType: 'confirmed',
+          title: `Seat Confirmed: Cabin ${cabin.cabinNumber}`,
+          message: `Cabin ${cabin.cabinNumber} (${booking.planLabel} • ₹${booking.monthlyFee}/mo) is confirmed in your name. Next renewal: ${renewalDate.toISOString().split('T')[0]}.`
+        });
+      }
+
       return res.status(200).json({
         success: true,
         message: isHold
@@ -1011,6 +1064,15 @@ const updateCabinStatus = async (req, res, next) => {
         performedByName: adminName,
         timestamp: now
       });
+
+      if (desiredStatus === 'booked') {
+        await notifyStudentOnCabinEvent({
+          booking: newBooking,
+          eventType: 'confirmed',
+          title: `Seat Confirmed: Cabin ${cabin.cabinNumber}`,
+          message: `Your Cabin ${cabin.cabinNumber} booking (${newBooking.planLabel} • ₹${newBooking.monthlyFee}/mo) has been confirmed by the admin.`
+        });
+      }
 
       return res.status(200).json({
         success: true,
@@ -1199,6 +1261,13 @@ const renewBooking = async (req, res, next) => {
       performedByName: req.user?.name || req.user?.email || 'Admin'
     });
 
+    await notifyStudentOnCabinEvent({
+      booking,
+      eventType: 'renewed',
+      title: `Plan Renewed: Cabin ${booking.cabinNumber}`,
+      message: `Your Cabin ${booking.cabinNumber} monthly plan (${plan.label}, ₹${amountPaid}) has been renewed until ${newRenewalDate.toISOString().split('T')[0]}.`
+    });
+
     res.status(200).json({
       success: true,
       message: `Renewal recorded for ${booking.studentName}. Next renewal date: ${newRenewalDate.toISOString().split('T')[0]}`,
@@ -1317,9 +1386,155 @@ const markAllCabinNotificationsRead = async (req, res, next) => {
   }
 };
 
+// @desc    Check live status for public tracked holds using secret trackingToken
+// @route   POST /api/cabins/my-status
+// @access  Public (token-verified per booking)
+const checkTrackedHolds = async (req, res, next) => {
+  try {
+    await expireOverdueHolds();
+
+    const holds = Array.isArray(req.body?.holds) ? req.body.holds.slice(0, 10) : [];
+    const validPairs = holds.filter(
+      (h) =>
+        h &&
+        mongoose.Types.ObjectId.isValid(h.bookingId) &&
+        typeof h.trackingToken === 'string' &&
+        h.trackingToken.length >= 16
+    );
+
+    if (validPairs.length === 0) {
+      return res.status(200).json({ success: true, bookings: [] });
+    }
+
+    const ids = validPairs.map((h) => h.bookingId);
+    const records = await CabinBooking.find({ _id: { $in: ids } })
+      .select('+trackingToken')
+      .lean();
+
+    const tokenById = new Map(validPairs.map((h) => [String(h.bookingId), h.trackingToken]));
+    const verified = [];
+
+    for (const rec of records) {
+      const expectedToken = rec.trackingToken;
+      const providedToken = tokenById.get(String(rec._id));
+      if (!expectedToken || !providedToken) continue;
+
+      const bufA = Buffer.from(expectedToken, 'utf8');
+      const bufB = Buffer.from(providedToken, 'utf8');
+      if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+        continue;
+      }
+
+      verified.push({
+        bookingId: rec._id,
+        cabinId: rec.cabinId,
+        cabinNumber: rec.cabinNumber,
+        studentName: rec.studentName,
+        planLabel: rec.planLabel,
+        monthlyFee: rec.monthlyFee,
+        preferredShift: rec.preferredShift,
+        joiningDate: rec.joiningDate,
+        holdCreatedAt: rec.holdCreatedAt,
+        holdExpiresAt: rec.holdExpiresAt,
+        confirmedAt: rec.confirmedAt,
+        nextRenewalDate: rec.nextRenewalDate,
+        releasedAt: rec.releasedAt,
+        status: rec.status
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      bookings: verified
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get cabin status notifications for logged-in student
+// @route   GET /api/cabins/student/notifications
+// @access  Private/Student
+const getStudentNotifications = async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+    const [notifications, unreadCount] = await Promise.all([
+      Notification.find({ userId: req.user._id, type: 'cabin_status' })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments({
+        userId: req.user._id,
+        type: 'cabin_status',
+        read: false
+      })
+    ]);
+
+    res.status(200).json({
+      success: true,
+      unreadCount,
+      notifications
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Mark a student cabin notification as read
+// @route   PATCH /api/cabins/student/notifications/:id/read
+// @access  Private/Student
+const markStudentNotificationRead = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid notification ID' });
+    }
+
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, userId: req.user._id, type: 'cabin_status' },
+      { $set: { read: true, readAt: new Date() } },
+      { new: true }
+    );
+
+    if (!notification) {
+      return res.status(404).json({ success: false, message: 'Notification not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      notification
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Mark all student cabin notifications as read
+// @route   PATCH /api/cabins/student/notifications/read-all
+// @access  Private/Student
+const markAllStudentNotificationsRead = async (req, res, next) => {
+  try {
+    await Notification.updateMany(
+      { userId: req.user._id, type: 'cabin_status', read: false },
+      { $set: { read: true, readAt: new Date() } }
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'All notifications marked as read'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getPublicCabins,
   requestCabinHold,
+  checkTrackedHolds,
+  getStudentNotifications,
+  markStudentNotificationRead,
+  markAllStudentNotificationsRead,
   getAdminDashboard,
   getBookingById,
   createCabins,

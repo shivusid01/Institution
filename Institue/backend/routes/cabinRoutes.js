@@ -5,6 +5,10 @@ const router = express.Router();
 const {
   getPublicCabins,
   requestCabinHold,
+  checkTrackedHolds,
+  getStudentNotifications,
+  markStudentNotificationRead,
+  markAllStudentNotificationsRead,
   getAdminDashboard,
   getBookingById,
   createCabins,
@@ -34,6 +38,12 @@ const holdRequestLimiter = rateLimit({
 // Public routes (sanitized availability only; zero student personal data)
 router.get('/public', getPublicCabins);
 router.post('/:id/hold', holdRequestLimiter, requestCabinHold);
+router.post('/my-status', holdRequestLimiter, checkTrackedHolds);
+
+// Protected Student notification routes
+router.get('/student/notifications', protect, authorize('student'), getStudentNotifications);
+router.patch('/student/notifications/read-all', protect, authorize('student'), markAllStudentNotificationsRead);
+router.patch('/student/notifications/:id/read', protect, authorize('student'), markStudentNotificationRead);
 
 // Protected Admin routes
 router.use('/admin', protect, authorize('admin'));
